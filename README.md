@@ -28,7 +28,6 @@
 chempredict/
 ├── 🔵 solubility/          # Aqueous solubility prediction
 │   └── index.html          # Interactive demo frontend (calls the API below)
-├── backend_app.py          # FastAPI backend (deployed copy: HF Space ali1810/chempredict)
 ├── mpnn_model.py           # Hybrid MPNN model definition
 │
 ├── 🟢 rxnpredict/          # Retrosynthesis prediction
