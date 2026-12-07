@@ -4,7 +4,7 @@
 
 ![ChemPredict Banner](docs/main_banner.png)
 
-**Two production-ready AI tools for computational chemistry**
+**Two deployed AI tools for computational chemistry**
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)](https://pytorch.org)
@@ -15,7 +15,7 @@
 
 | 🔬 Tool | 📊 Performance | 🌐 Live Demo |
 |---|---|---|
-| **AquaSolubility** | RMSE: 0.89 | [Try it →](https://ali1810.github.io/chempredict/solubility/) |
+| **AquaSolubility** | MAE 0.40 · RMSE 0.55 · R² 0.92 | [Try it →](https://ali1810.github.io/chempredict/solubility/) |
 | **RxnPredict** | Top-1: 52%, Top-5: 68% | [Try it →](https://ali1810.github.io/chempredict/rxnpredict/) |
 
 </div>
@@ -27,9 +27,9 @@
 ```
 chempredict/
 ├── 🔵 solubility/          # Aqueous solubility prediction
-│   ├── index.html          # Interactive demo frontend
-│   ├── app.py              # Streamlit application
-│   └── README.md           # Solubility-specific docs
+│   └── index.html          # Interactive demo frontend (calls the API below)
+├── backend_app.py          # FastAPI backend (deployed copy: HF Space ali1810/chempredict)
+├── mpnn_model.py           # Hybrid MPNN model definition
 │
 ├── 🟢 rxnpredict/          # Retrosynthesis prediction
 │   ├── index.html          # Interactive demo frontend
@@ -46,8 +46,8 @@ chempredict/
 
 ![Solubility Banner](docs/solubility_banner.png)
 
-> Predict the aqueous solubility of organic compounds using a hybrid
-> ChemBERT + Message Passing Neural Network (MPNN) architecture.
+> Predict the aqueous solubility (logS) of organic compounds with an
+> XGBoost model on 298 RDKit features, trained on a carefully curated dataset.
 
 ### 📄 Publication
 
@@ -55,38 +55,45 @@ chempredict/
 Advancing Aqueous Solubility Prediction: A Machine Learning Approach for Organic Compounds Using a Curated Dataset.
 *Journal of Chemical Information and Modeling, ACS.*
 → [https://pubs.acs.org/doi/10.1021/acs.jcim.4c02399](https://pubs.acs.org/doi/10.1021/acs.jcim.4c02399)
+· Code: [github.com/ali1810/Water_Solubility](https://github.com/ali1810/Water_Solubility)
 
 ### ✨ Key Features
 
-- **30,000+ curated molecular records** from PubChem
-- **Hybrid architecture:** ChemBERT transformer + MPNN
-- **Real-time inference** via Streamlit platform
-- **Uncertainty-aware** predictions with confidence intervals
-- **RMSE: 0.89 log mol/L** on held-out test set
+- **Curated data:** ~28,900 records from four public sources → **17,937 training compounds** after
+  standardisation, conflict removal and removal of any overlap with the test set
+- **Benchmark:** independent Huuskonen test set (**1,282 compounds**)
+- **Model:** XGBoost on **298 features** (125 RDKit descriptors + 128-bit Morgan fingerprint
+  + functional-group flags + additional descriptors), 5-fold cross-validation
+- **Applicability domain:** PCA + Mahalanobis distance, 95th-percentile threshold (paper);
+  the live demo currently uses a simplified MW < 600 check
+- **Leakage check:** the previous best model's benchmark had 133 train/test overlaps
+  hidden by stereo-dependent InChIKeys
 
 ### 🏗️ Architecture
 
 ```
 Input SMILES
       │
-      ├──→ ChemBERT Encoder ──→ Molecular Embeddings
-      │                                │
-      └──→ MPNN (Graph NN) ──→ Graph Embeddings
-                                       │
-                               Feature Fusion Layer
-                                       │
-                               Solubility Prediction
-                               (log mol/L + confidence)
+  RDKit standardisation
+      │
+  298 features (descriptors + Morgan FP + group flags)
+      │
+  XGBoost regressor ──→ logS (log mol/L)
+      │
+  Applicability-domain check ──→ in / out of domain
 ```
 
-### 📊 Results
+### 📊 Results (Huuskonen test set, 1,282 compounds)
 
-| Model | RMSE ↓ | R² ↑ | MAE ↓ |
+| Model | MAE ↓ | RMSE ↓ | R² ↑ |
 |---|---|---|---|
-| Random Forest | 1.24 | 0.71 | 0.94 |
-| Standard MPNN | 1.05 | 0.78 | 0.82 |
-| ChemBERT only | 0.98 | 0.81 | 0.76 |
-| **ChemBERT + MPNN (ours)** | **0.89** | **0.85** | **0.68** |
+| XGB-4 (4 descriptors) | 0.56 | 0.72 | 0.87 |
+| XGB-17 | 0.44 | 0.58 | 0.91 |
+| Random Forest | 0.49 | 0.64 | 0.90 |
+| ANN | 0.52 | 0.70 | 0.88 |
+| Standard MPNN | 0.68 | 0.76 | 0.82 |
+| Hybrid MPNN (graph + descriptors) | 0.46 | 0.63 | 0.90 |
+| **XGBoost-298 (published model)** | **0.40** | **0.55** | **0.92** |
 
 ### 🚀 Quick Start
 
@@ -94,17 +101,18 @@ Input SMILES
 import requests
 
 response = requests.post(
-    "https://aqua-solubility-prediction.streamlit.app/predict",
+    "https://ali1810-chempredict.hf.space/predict",
     json={"smiles": "CC(=O)Oc1ccccc1C(=O)O"}  # Aspirin
 )
 result = response.json()
-print(f"Solubility: {result['solubility']} log mol/L")
-print(f"Confidence: {result['confidence']}")
+print(f"logS: {result['logS']} log mol/L")
+print(f"In domain: {result['in_domain']}")
 ```
 
 ### 🌐 Live Demo
 
-→ **[aqua-solubility-prediction.streamlit.app](https://aqua-solubility-prediction.streamlit.app)**
+→ **[ali1810.github.io/chempredict/solubility](https://ali1810.github.io/chempredict/solubility/)**
+· API docs: [ali1810-chempredict.hf.space/docs](https://ali1810-chempredict.hf.space/docs)
 
 ---
 
@@ -215,13 +223,17 @@ git clone https://github.com/ali1810/chempredict.git
 cd chempredict
 ```
 
-### Run Solubility App
+### Run Solubility API
+
+The deployed backend (FastAPI + Dockerfile + model files) lives in the
+Hugging Face Space [ali1810/chempredict](https://huggingface.co/spaces/ali1810/chempredict):
 
 ```bash
-cd solubility
+git clone https://huggingface.co/spaces/ali1810/chempredict chempredict-api
+cd chempredict-api
 pip install -r requirements.txt
-streamlit run app.py
-# → http://localhost:8501
+uvicorn solubility_api:app --port 7860
+# → http://localhost:7860/docs
 ```
 
 ### Run RxnPredict API
@@ -260,7 +272,8 @@ uvicorn main:app --reload
 |---|---|
 | 📄 ACS JCIM Paper | [pubs.acs.org/doi/10.1021/acs.jcim.4c02399](https://pubs.acs.org/doi/10.1021/acs.jcim.4c02399) |
 | 🤗 HuggingFace Models | [huggingface.co/ali1810](https://huggingface.co/ali1810) |
-| 🌐 Solubility Demo | [aqua-solubility-prediction.streamlit.app](https://aqua-solubility-prediction.streamlit.app) |
+| 🌐 Solubility Demo | [ali1810.github.io/chempredict/solubility](https://ali1810.github.io/chempredict/solubility/) |
+| 🔌 Solubility API | [ali1810-chempredict.hf.space/docs](https://ali1810-chempredict.hf.space/docs) |
 | ⚗️ RxnPredict Demo | [ali1810.github.io/chempredict/rxnpredict](https://ali1810.github.io/chempredict/rxnpredict/) |
 | 🔌 RxnPredict API | [ali1810-rxnpredict-api.hf.space/docs](https://ali1810-rxnpredict-api.hf.space/docs) |
 | 👤 LinkedIn | [linkedin.com/in/mushtaq-ali](https://linkedin.com/in/mushtaq-ali) |
