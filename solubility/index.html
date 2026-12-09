@@ -172,7 +172,7 @@ footer{position:relative;z-index:1;border-top:1px solid var(--bd);
 .ft{font-family:var(--mono);font-size:0.57rem;color:var(--mu);}
 .ft a{color:var(--g1);text-decoration:none;}
 @media(max-width:1024px){.main{grid-template-columns:1fr 1fr;}.full{grid-column:1/-1;}}
-@media(max-width:680px){.main{grid-template-columns:1fr;}.cmp{grid-template-columns:1fr;}}
+@media(max-width:680px){.main{grid-template-columns:1fr;}.cmp{grid-template-columns:1fr;}.ph-grid{grid-template-columns:1fr !important;}}
 </style>
 </head>
 <body>
@@ -404,6 +404,49 @@ footer{position:relative;z-index:1;border-top:1px solid var(--bd);
         <span id="cmpTag" style="font-family:var(--mono);font-size:0.56rem;color:var(--mu)"></span>
       </div>
       <div class="pb" id="cmpContent"></div>
+    </div>
+  </div>
+
+  <!-- pH PROFILE (estimate, Henderson–Hasselbalch) -->
+  <div class="full" id="phSection" style="display:none">
+    <div class="panel">
+      <div class="ph">
+        <div class="ph-l"><div class="dot da"></div>pH-Dependent Solubility · Estimate</div>
+        <span class="chip" style="background:var(--abg);color:var(--a2);border-color:rgba(245,158,11,0.25)">Henderson–Hasselbalch · beta</span>
+      </div>
+      <div class="pb">
+        <div style="display:grid;grid-template-columns:260px 1fr;gap:1.2rem" class="ph-grid">
+          <div>
+            <label class="lbl">Ionisable group</label>
+            <select class="inp" id="phType" onchange="updatePh()">
+              <option value="neutral">Neutral (no ionisation)</option>
+              <option value="acid">Monoprotic acid (e.g. –COOH)</option>
+              <option value="base">Monoprotic base (e.g. amine)</option>
+            </select>
+            <label class="lbl">pKa</label>
+            <input class="inp" id="phPka" type="number" step="0.1" value="4.0" oninput="updatePh()">
+            <label class="lbl">Quick fill (literature pKa)</label>
+            <div class="exwrap">
+              <button class="exbtn" onclick="setPka('acid',3.5)">Aspirin ≈3.5</button>
+              <button class="exbtn" onclick="setPka('acid',4.4)">Ibuprofen ≈4.4</button>
+              <button class="exbtn" onclick="setPka('acid',9.5)">Paracetamol ≈9.5</button>
+              <button class="exbtn" onclick="setPka('neutral',0)">Neutral</button>
+            </div>
+            <label class="lbl">Your pH: <span id="phVal" style="color:var(--a2)">7.4</span></label>
+            <input type="range" id="phSlider" min="1" max="13" step="0.1" value="7.4" oninput="updatePh()" style="width:100%;accent-color:#f59e0b;margin-bottom:0.7rem">
+            <div id="phTable"></div>
+          </div>
+          <div>
+            <svg id="phChart" viewBox="0 0 640 300" style="width:100%;height:auto;display:block"></svg>
+            <div style="font-size:0.72rem;color:var(--mu);line-height:1.6;margin-top:0.5rem">
+              <strong style="color:var(--a2)">How this works:</strong> the model's water-solubility prediction (ensemble mean) is used as the intrinsic solubility S₀ of the neutral form.
+              For an acid, S = S₀·(1 + 10<sup>pH−pKa</sup>); for a base, S = S₀·(1 + 10<sup>pKa−pH</sup>).
+              This is an estimate: you enter the pKa, and the equation over-predicts far from the pKa, where the salt's own solubility sets the limit
+              (dashed part of the curve, &gt; 2 log units above S₀). Zwitterions and molecules with several ionisable groups are not covered yet.
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -716,6 +759,103 @@ function renderComparison(xd, md){
     </div>`;
 }
 
+// ── pH PROFILE (Henderson–Hasselbalch estimate) ───────────────────────────
+let PH_LOGS0 = null;
+const PH_RELIABLE = 2;   // log units above S0 beyond which the curve is drawn dashed
+
+function phLogS(pH, logS0, type, pKa){
+  if(type === 'acid') return logS0 + Math.log10(1 + Math.pow(10, pH - pKa));
+  if(type === 'base') return logS0 + Math.log10(1 + Math.pow(10, pKa - pH));
+  return logS0;
+}
+
+function setPka(type, pKa){
+  document.getElementById('phType').value = type;
+  if(type !== 'neutral') document.getElementById('phPka').value = pKa;
+  updatePh();
+}
+
+function showPh(logS0){
+  if(isNaN(logS0)) return;
+  PH_LOGS0 = logS0;
+  document.getElementById('phSection').style.display = 'block';
+  updatePh();
+}
+
+function updatePh(){
+  if(PH_LOGS0 === null) return;
+  const type = document.getElementById('phType').value;
+  const pKa  = parseFloat(document.getElementById('phPka').value);
+  const pHu  = parseFloat(document.getElementById('phSlider').value);
+  document.getElementById('phPka').disabled = (type === 'neutral');
+  document.getElementById('phVal').textContent = pHu.toFixed(1);
+  if(type !== 'neutral' && isNaN(pKa)) return;
+
+  // Chart geometry
+  const W=640, H=300, ml=52, mr=16, mt=16, mb=40;
+  const pw=W-ml-mr, ph=H-mt-mb, pMin=1, pMax=13;
+  const CAP = PH_LOGS0 + 4;   // chart stops 4 log units above S0
+  const pts=[]; for(let p=pMin; p<=pMax+1e-9; p+=0.05){ const v=phLogS(p, PH_LOGS0, type, pKa); if(v<=CAP) pts.push([p, v]); }
+  const ys = pts.map(q=>q[1]);
+  let yMin = Math.floor(Math.min(...ys) - 0.5), yMax = Math.ceil(Math.max(...ys) + 0.5);
+  if(yMax - yMin < 3) yMax = yMin + 3;
+  const X = p => ml + (p-pMin)/(pMax-pMin)*pw;
+  const Y = v => mt + (yMax-v)/(yMax-yMin)*ph;
+
+  let g = '';
+  // grid + axes labels
+  for(let p=pMin; p<=pMax; p+=2){
+    g += `<line x1="${X(p)}" y1="${mt}" x2="${X(p)}" y2="${mt+ph}" stroke="#1e2d1e"/>`;
+    g += `<text x="${X(p)}" y="${mt+ph+16}" fill="#527052" font-size="11" font-family="JetBrains Mono" text-anchor="middle">${p}</text>`;
+  }
+  const yStep = (yMax-yMin) > 8 ? 2 : 1;
+  for(let v=yMin; v<=yMax; v+=yStep){
+    g += `<line x1="${ml}" y1="${Y(v)}" x2="${ml+pw}" y2="${Y(v)}" stroke="#1e2d1e"/>`;
+    g += `<text x="${ml-8}" y="${Y(v)+4}" fill="#527052" font-size="11" font-family="JetBrains Mono" text-anchor="end">${v}</text>`;
+  }
+  g += `<text x="${ml+pw/2}" y="${H-4}" fill="#527052" font-size="11" font-family="JetBrains Mono" text-anchor="middle">pH</text>`;
+  g += `<text x="14" y="${mt+ph/2}" fill="#527052" font-size="11" font-family="JetBrains Mono" text-anchor="middle" transform="rotate(-90 14 ${mt+ph/2})">logS (mol/L)</text>`;
+
+  // physiological bands
+  [[1.2,'Stomach',0],[6.8,'Intestine',0],[7.4,'Blood',1]].forEach(([p,l,row])=>{
+    g += `<line x1="${X(p)}" y1="${mt}" x2="${X(p)}" y2="${mt+ph}" stroke="#3d543d" stroke-dasharray="2 4"/>`;
+    g += `<text x="${X(p)+3}" y="${mt+11+row*13}" fill="#527052" font-size="9.5" font-family="JetBrains Mono">${l}</text>`;
+  });
+  // S0 reference
+  g += `<line x1="${ml}" y1="${Y(PH_LOGS0)}" x2="${ml+pw}" y2="${Y(PH_LOGS0)}" stroke="#60a5fa" stroke-opacity="0.35" stroke-dasharray="6 4"/>`;
+  g += `<text x="${ml+pw-4}" y="${Y(PH_LOGS0)+14}" fill="#60a5fa" fill-opacity="0.7" font-size="10" font-family="JetBrains Mono" text-anchor="end">S₀ (model)</text>`;
+  // pKa marker
+  if(type !== 'neutral' && pKa>=pMin && pKa<=pMax){
+    g += `<line x1="${X(pKa)}" y1="${mt}" x2="${X(pKa)}" y2="${mt+ph}" stroke="#a78bfa" stroke-opacity="0.5"/>`;
+    g += `<text x="${X(pKa)+4}" y="${mt+ph-6}" fill="#a78bfa" font-size="10" font-family="JetBrains Mono">pKa ${pKa}</text>`;
+  }
+  // curve: solid where reliable, dashed beyond PH_RELIABLE
+  const seg = (arr, dash) => arr.length>1 ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.4" ${dash?'stroke-dasharray="6 5" stroke-opacity="0.55"':''} points="${arr.map(q=>X(q[0]).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"/>` : '';
+  let cur=[], curDash=null;
+  pts.forEach(q=>{
+    const d = (q[1]-PH_LOGS0) > PH_RELIABLE;
+    if(curDash===null) curDash=d;
+    if(d!==curDash){ cur.push(q); g += seg(cur, curDash); cur=[q]; curDash=d; }
+    else cur.push(q);
+  });
+  g += seg(cur, curDash);
+  // user pH point
+  const yu = Math.min(phLogS(pHu, PH_LOGS0, type, pKa), CAP);
+  g += `<circle cx="${X(pHu)}" cy="${Y(yu)}" r="5" fill="#fbbf24" stroke="#070b07" stroke-width="2"/>`;
+  document.getElementById('phChart').innerHTML = g;
+
+  // table of key pH values
+  const rows = [[1.2,'Stomach'],[6.8,'Intestine'],[7.4,'Blood'],[pHu,'Your pH']].map(([p,l])=>{
+    const v = phLogS(p, PH_LOGS0, type, pKa);
+    const over = (v-PH_LOGS0) > PH_RELIABLE;
+    const txt = over ? `&gt; ${(PH_LOGS0+PH_RELIABLE).toFixed(2)} <span style="color:var(--a1)" title="Far from pKa: the equation over-predicts; the salt's solubility sets the real limit">*</span>` : v.toFixed(2);
+    return `<div class="cmp-row"><span class="cmp-key">${l} · pH ${p.toFixed(1)}</span><span class="cmp-val" style="color:var(--a2)">${txt}</span></div>`;
+  }).join('');
+  document.getElementById('phTable').innerHTML =
+    `<div style="background:var(--s0);border:1px solid var(--bd);border-radius:0.35rem;padding:0.4rem 0.65rem">${rows}</div>
+     <div style="font-family:var(--mono);font-size:0.55rem;color:var(--mu);margin-top:0.35rem">logS in mol/L · S₀ = ${PH_LOGS0.toFixed(2)}${type!=='neutral'?' · * = salt-limited, real value unknown':''}</div>`;
+}
+
 // ── MAIN PREDICTION ───────────────────────────────────────────────────────
 async function runAll(){
   const smiles = document.getElementById('smi').value.trim();
@@ -742,6 +882,7 @@ async function runAll(){
   document.getElementById('xgbResult').innerHTML='';
   document.getElementById('mpnnResult').innerHTML='';
   document.getElementById('cmpSection').style.display='none';
+  document.getElementById('phSection').style.display='none';
 
   const xgbInt  = animStep('xgbStep', XGB_STEPS);
   const mpnnInt = animStep('mpnnStep', MPNN_STEPS);
@@ -787,6 +928,7 @@ async function runAll(){
     renderResult('xgbResult',  'xgbTag',  xgbData,  xgbFeats);
     renderResult('mpnnResult', 'mpnnTag', mpnnData, mpnnFeats);
     renderComparison(xgbData, mpnnData);
+    showPh((parseFloat(xgbData.logS) + parseFloat(mpnnData.logS)) / 2);
 
     setBanner('ok', `✅ Real model predictions · XGBoost logS=${parseFloat(xgbData.logS).toFixed(3)} · MPNN logS=${parseFloat(mpnnData.logS).toFixed(3)}`);
 
