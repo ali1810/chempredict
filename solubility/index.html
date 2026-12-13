@@ -490,6 +490,20 @@ function setBanner(state, msg, showWake=false){
   wake.style.display = showWake ? 'block' : 'none';
 }
 
+// /health on the HF Space reports mpnn_loaded:false even when the MPNN works,
+// so confirm with a tiny real MPNN prediction before showing ✗.
+async function mpnnWorks(d){
+  if (d.mpnn_loaded) return true;
+  try {
+    const r = await fetch(API + '/predict_mpnn', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({smiles:'CCO'}),
+      signal: AbortSignal.timeout(15000)});
+    if (!r.ok) return false;
+    const m = await r.json();
+    return typeof m.logS === 'number';
+  } catch (e) { return false; }
+}
+
 async function initApi(){
   API = document.getElementById('apiUrl').value.trim().replace(/\/+$/,'');
   setBanner('check','Connecting to '+API+' ...');
@@ -500,7 +514,7 @@ async function initApi(){
       const d = await r.json();
       apiReady = true;
       const xgb  = d.xgboost_loaded || d.model_loaded ? '✓' : '✗';
-      const mpnn = d.mpnn_loaded ? '✓' : '✗';
+      const mpnn = (await mpnnWorks(d)) ? '✓' : '✗';
       setBanner('ok',
         `✅ API connected · XGBoost: ${xgb} · MPNN: ${mpnn} · Real model predictions active`);
     } else {
