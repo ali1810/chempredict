@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DeepSolv &mdash; Aqueous Solubility Prediction</title>
+<title>QYRENOVA &mdash; Aqueous Solubility Prediction</title>
+<meta name="description" content="QYRENOVA — AI solubility prediction from chemical structure. XGBoost + MPNN models, ACS JCIM 2025.">
+<link rel="icon" type="image/png" href="solubility/qyrenova-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +104,10 @@ header {
 
 .logo-name span:first-child { color: var(--white); }
 .logo-name span:last-child  { color: var(--blue2); }
+.logo-mark { width: 44px; height: 44px; display: block; }
+.logo-name.qy { letter-spacing: 0.14em; font-weight: 700; }
+.logo-name.qy span, .footer-logo.qy span { color: var(--white); }
+.footer-logo.qy { letter-spacing: 0.14em; }
 
 .logo-tagline {
   font-size: 0.62rem;
@@ -615,12 +621,12 @@ footer a:hover { text-decoration: underline; }
 <!-- Header -->
 <header>
   <div class="logo-wrap">
-    <div class="logo-hex">&#x1F9EA;</div>
+    <img class="logo-mark" src="solubility/qyrenova-mark.png" alt="QYRENOVA logo">
     <div class="logo-text">
-      <div class="logo-name">
-        <span>Deep</span><span>Solv</span>
+      <div class="logo-name qy">
+        <span>QYRENOVA</span>
       </div>
-      <div class="logo-tagline">Predicting Solubility. Accelerating Discovery.</div>
+      <div class="logo-tagline">New Intelligence for Molecular Discovery</div>
     </div>
   </div>
   <div id="api-bar">
@@ -813,7 +819,7 @@ footer a:hover { text-decoration: underline; }
 
 <!-- Footer -->
 <footer>
-  <div class="footer-logo"><span>Deep</span><span>Solv</span></div>
+  <div class="footer-logo qy"><span>QYRENOVA</span></div>
   Dr. Mushtaq Ali &middot; Karlsruhe Institute of Technology (KIT)<br>
   <a href="https://pubs.acs.org/doi/10.1021/acs.jcim.4c02399">ACS JCIM 2025 &middot; doi:10.1021/acs.jcim.4c02399</a>
   &middot;
